@@ -7,6 +7,7 @@ import '../widgets/estado_vazio.dart';
 import '../widgets/treino_card.dart';
 import 'detalhes_treino_screen.dart';
 import 'formulario_treino_screen.dart';
+import 'progresso_screen.dart';
 
 /// Tela inicial: lista os treinos da semana, com busca e filtro por dia.
 ///
@@ -154,7 +155,19 @@ class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Meus Treinos')),
+      appBar: AppBar(
+        title: const Text('Meus Treinos'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.bar_chart),
+            tooltip: 'Meu progresso',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ProgressoScreen()),
+            ),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Treino>>(
         future: _futuroTreinos,
         builder: (context, snapshot) {
