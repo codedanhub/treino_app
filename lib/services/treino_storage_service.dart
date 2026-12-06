@@ -102,7 +102,10 @@ class TreinoStorageService {
   }
 
   /// Registra que o treino [treinoId] foi feito na [data] (padrão: agora).
-  Future<SessaoTreino> registrarSessao(String treinoId, {DateTime? data}) async {
+  Future<SessaoTreino> registrarSessao(
+    String treinoId, {
+    DateTime? data,
+  }) async {
     final sessao = SessaoTreino(
       id: gerarId(),
       treinoId: treinoId,

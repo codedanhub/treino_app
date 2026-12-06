@@ -1,30 +1,48 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:treino_app/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  setUp(() {
+    // Armazenamento falso e vazio, para o teste não depender do celular.
+    SharedPreferences.setMockInitialValues({});
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('Tela inicial mostra o estado vazio quando não há treinos', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const TreinoApp());
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
+    expect(find.text('Meus Treinos'), findsOneWidget);
+    expect(find.text('Nenhum treino cadastrado'), findsOneWidget);
+  });
+
+  testWidgets('Criar um treino pelo formulário e vê-lo na lista', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const TreinoApp());
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Novo treino'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nome do treino'),
+      'Treino A',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Grupo muscular'),
+      'Peito',
+    );
+    await tester.tap(find.text('Salvar treino'));
+    await tester.pumpAndSettle();
+
+    // Voltou para a lista, que recarregou sem reiniciar o app.
+    expect(find.text('Treino A'), findsOneWidget);
+    expect(find.text('Nenhum treino cadastrado'), findsNothing);
   });
 }

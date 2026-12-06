@@ -14,8 +14,19 @@ void main() {
     diaSemana: DateTime.monday,
     grupoMuscular: 'Peito',
     exercicios: const [
-      Exercicio(id: 'e1', nome: 'Supino reto', series: 4, repeticoes: 10, cargaKg: 40),
-      Exercicio(id: 'e2', nome: 'Flexão', series: 3, repeticoes: 15), // sem carga
+      Exercicio(
+        id: 'e1',
+        nome: 'Supino reto',
+        series: 4,
+        repeticoes: 10,
+        cargaKg: 40,
+      ),
+      Exercicio(
+        id: 'e2',
+        nome: 'Flexão',
+        series: 3,
+        repeticoes: 15,
+      ), // sem carga
     ],
   );
 
