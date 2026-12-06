@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/treino.dart';
+import '../../services/datas.dart';
+import '../../services/textos.dart';
 import '../../tema.dart';
 
 /// Calendário de constância (mapa de calor): cada quadradinho é um dia,
@@ -35,13 +37,10 @@ class CalendarioConstancia extends StatelessWidget {
 
   String _dica(DateTime dia, int treinos) {
     final nome = Treino.diasDaSemana[dia.weekday].substring(0, 3);
-    final data =
-        '${dia.day.toString().padLeft(2, '0')}/'
-        '${dia.month.toString().padLeft(2, '0')}';
     final texto = treinos == 0
         ? 'sem treino'
-        : (treinos == 1 ? '1 treino' : '$treinos treinos');
-    return '$nome, $data · $texto';
+        : contar(treinos, 'treino', 'treinos');
+    return '$nome, ${diaMes(dia)} · $texto';
   }
 
   @override

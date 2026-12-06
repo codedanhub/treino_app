@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/treino.dart';
+import '../services/textos.dart';
 import '../tema.dart';
 import 'estilo_grupo.dart';
 
@@ -87,8 +88,7 @@ class TreinoCard extends StatelessWidget {
                           icone: Icons.calendar_today,
                         ),
                         _Etiqueta(
-                          texto:
-                              '$qtd ${qtd == 1 ? 'exercício' : 'exercícios'}',
+                          texto: contar(qtd, 'exercício', 'exercícios'),
                           icone: Icons.format_list_bulleted,
                         ),
                         if (ehHoje)

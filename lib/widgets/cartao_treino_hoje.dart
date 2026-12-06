@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/treino.dart';
+import '../services/textos.dart';
 import '../tema.dart';
 
 /// Cartão de destaque no topo da tela inicial.
@@ -90,7 +91,7 @@ class CartaoTreinoHoje extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${treinoHoje.grupoMuscular} · '
-            '$qtd ${qtd == 1 ? 'exercício' : 'exercícios'}',
+            '${contar(qtd, 'exercício', 'exercícios')}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: tema.textTheme.bodyMedium?.copyWith(

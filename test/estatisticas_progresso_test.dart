@@ -4,6 +4,7 @@ import 'package:treino_app/models/sessao_treino.dart';
 import 'package:treino_app/services/datas.dart';
 import 'package:treino_app/services/estatisticas.dart';
 import 'package:treino_app/services/grupos_musculares.dart';
+import 'package:treino_app/services/textos.dart';
 
 SessaoTreino sessao(String id, DateTime data, {String treinoId = 't1'}) =>
     SessaoTreino(id: id, treinoId: treinoId, data: data);
@@ -145,6 +146,17 @@ void main() {
       expect(saudacao(DateTime(2026, 12, 6, 14)), 'Boa tarde');
       expect(saudacao(DateTime(2026, 12, 6, 21)), 'Boa noite');
       expect(saudacao(DateTime(2026, 12, 6, 2)), 'Boa noite');
+    });
+
+    test('diaMes usa dois dígitos', () {
+      expect(diaMes(DateTime(2026, 3, 2)), '02/03');
+      expect(diaMes(DateTime(2026, 12, 25)), '25/12');
+    });
+
+    test('contar escolhe singular ou plural', () {
+      expect(contar(1, 'treino', 'treinos'), '1 treino');
+      expect(contar(0, 'treino', 'treinos'), '0 treinos');
+      expect(contar(3, 'exercício', 'exercícios'), '3 exercícios');
     });
   });
 }

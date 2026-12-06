@@ -75,13 +75,9 @@ List<ResumoSemana> sessoesPorSemana(
   }).toList();
 }
 
-/// Soma dos treinos de todas as semanas. O fold percorre a lista levando
-/// um acumulador: começa em 0 e soma o total de cada semana.
-int totalDeTreinos(List<ResumoSemana> semanas) =>
-    semanas.fold(0, (soma, semana) => soma + semana.total);
-
 /// Maior total entre as semanas (define a altura máxima do gráfico).
-/// Também com fold, guardando o maior valor visto até agora.
+/// O fold percorre a lista levando um acumulador: começa em 0 e guarda o
+/// maior valor visto até agora.
 int maiorTotal(List<ResumoSemana> semanas) => semanas.fold(
   0,
   (maior, semana) => semana.total > maior ? semana.total : maior,

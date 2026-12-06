@@ -1,8 +1,8 @@
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/sessao_treino.dart';
 import '../models/treino.dart';
+import '../services/datas.dart';
 import '../services/estatisticas.dart';
 import '../services/treino_storage_service.dart';
 import '../tema.dart';
@@ -47,8 +47,6 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
   /// Índice da barra tocada (0 = semana mais antiga), ou null se nenhuma.
   int? _semanaSelecionada;
 
-  static final _formatoDia = DateFormat('dd/MM');
-
   @override
   void initState() {
     super.initState();
@@ -69,7 +67,7 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
   }
 
   String _intervalo(ResumoSemana semana) =>
-      '${_formatoDia.format(semana.inicio)} a ${_formatoDia.format(semana.fim)}';
+      '${diaMes(semana.inicio)} a ${diaMes(semana.fim)}';
 
   @override
   Widget build(BuildContext context) {
@@ -279,7 +277,7 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
               title: Text(nomesTreinos[sessao.treinoId] ?? 'Treino removido'),
               subtitle: Text(
                 '${Treino.diasDaSemana[sessao.data.weekday]}, '
-                '${_formatoDia.format(sessao.data)}',
+                '${diaMes(sessao.data)}',
               ),
             ),
       ],

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/treino.dart';
+import '../services/textos.dart';
 import '../services/treino_storage_service.dart';
 import '../widgets/estado_vazio.dart';
 import '../widgets/estilo_grupo.dart';
@@ -203,8 +204,7 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
                             ),
                             Text(
                               '${_treino.nomeDiaSemana} · '
-                              '${_treino.exercicios.length} '
-                              '${_treino.exercicios.length == 1 ? 'exercício' : 'exercícios'}',
+                              '${contar(_treino.exercicios.length, 'exercício', 'exercícios')}',
                               style: tema.textTheme.bodyMedium?.copyWith(
                                 color: tema.colorScheme.onSurfaceVariant,
                               ),

@@ -37,3 +37,8 @@ String saudacao(DateTime agora) {
   if (agora.hour >= 12 && agora.hour < 18) return 'Boa tarde';
   return 'Boa noite';
 }
+
+/// Dia e mês com dois dígitos. Ex: "06/12".
+String diaMes(DateTime data) =>
+    '${data.day.toString().padLeft(2, '0')}/'
+    '${data.month.toString().padLeft(2, '0')}';

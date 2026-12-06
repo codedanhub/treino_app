@@ -153,10 +153,67 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// Seção "Exercícios": título, botão Adicionar, mensagem de erro e a lista.
+  ///
+  /// A lista de exercícios não é um campo de texto, mas também precisa ser
+  /// validada (pelo menos 1). O FormField faz ela participar do validate()
+  /// do Form, como os outros campos.
+  Widget _construirListaExercicios() {
     final tema = Theme.of(context);
 
+    return FormField<List<Exercicio>>(
+      validator: (_) =>
+          _exercicios.isEmpty ? 'Adicione pelo menos 1 exercício' : null,
+      builder: (campo) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Exercícios (${_exercicios.length})',
+                  style: tema.textTheme.titleMedium,
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () async {
+                  await _abrirDialogoExercicio();
+                  // Revalida para a mensagem sumir ao adicionar.
+                  if (campo.hasError) campo.validate();
+                },
+                icon: const Icon(Icons.add),
+                label: const Text('Adicionar'),
+              ),
+            ],
+          ),
+          if (campo.hasError)
+            Text(
+              campo.errorText!,
+              // Mesmo tamanho e cor das mensagens dos outros campos.
+              style: tema.textTheme.bodySmall?.copyWith(
+                color: tema.colorScheme.error,
+              ),
+            ),
+          if (_exercicios.isEmpty)
+            const EstadoVazio(
+              icone: Icons.list_alt,
+              titulo: 'Nenhum exercício ainda',
+            )
+          else
+            for (var i = 0; i < _exercicios.length; i++)
+              ExercicioTile(
+                exercicio: _exercicios[i],
+                numero: i + 1,
+                aoEditar: () => _abrirDialogoExercicio(indice: i),
+                aoRemover: () => setState(() => _exercicios.removeAt(i)),
+              ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // PopScope impede sair da tela no meio do salvamento.
     return PopScope(
       canPop: !_salvando,
@@ -215,60 +272,7 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
                 maxLines: 2,
               ),
               const SizedBox(height: 24),
-              // A lista de exercícios não é um campo de texto, mas também
-              // precisa ser validada (pelo menos 1). O FormField faz ela
-              // participar do validate() do Form, como os outros campos.
-              FormField<List<Exercicio>>(
-                validator: (_) => _exercicios.isEmpty
-                    ? 'Adicione pelo menos 1 exercício'
-                    : null,
-                builder: (campo) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Exercícios (${_exercicios.length})',
-                            style: tema.textTheme.titleMedium,
-                          ),
-                        ),
-                        TextButton.icon(
-                          onPressed: () async {
-                            await _abrirDialogoExercicio();
-                            // Revalida para a mensagem sumir ao adicionar.
-                            if (campo.hasError) campo.validate();
-                          },
-                          icon: const Icon(Icons.add),
-                          label: const Text('Adicionar'),
-                        ),
-                      ],
-                    ),
-                    if (campo.hasError)
-                      Text(
-                        campo.errorText!,
-                        // Mesmo tamanho e cor das mensagens dos outros campos.
-                        style: tema.textTheme.bodySmall?.copyWith(
-                          color: tema.colorScheme.error,
-                        ),
-                      ),
-                    if (_exercicios.isEmpty)
-                      const EstadoVazio(
-                        icone: Icons.list_alt,
-                        titulo: 'Nenhum exercício ainda',
-                      )
-                    else
-                      for (var i = 0; i < _exercicios.length; i++)
-                        ExercicioTile(
-                          exercicio: _exercicios[i],
-                          numero: i + 1,
-                          aoEditar: () => _abrirDialogoExercicio(indice: i),
-                          aoRemover: () =>
-                              setState(() => _exercicios.removeAt(i)),
-                        ),
-                  ],
-                ),
-              ),
+              _construirListaExercicios(),
             ],
           ),
         ),

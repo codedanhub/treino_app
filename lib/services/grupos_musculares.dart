@@ -1,19 +1,9 @@
 import 'filtro_treinos.dart';
 
-/// Categorias fixas de grupo muscular. O usuário digita o grupo livremente
-/// ("Peito e tríceps", "costas/bíceps"), e a gente encaixa numa categoria
-/// para dar cor, ícone e somar no gráfico de grupos.
-const categoriasDeGrupo = [
-  'Peito',
-  'Costas',
-  'Pernas',
-  'Ombros',
-  'Braços',
-  'Abdômen',
-  'Cardio',
-  'Outros',
-];
-
+/// O usuário digita o grupo livremente ("Peito e tríceps", "costas/bíceps"),
+/// e a gente encaixa numa categoria fixa para dar cor, ícone e somar no
+/// gráfico de grupos. Se nenhuma palavra bater, a categoria é "Outros".
+///
 /// Palavras (sem acento, minúsculas) que indicam cada categoria.
 const _palavrasPorCategoria = {
   'Peito': ['peito', 'peitoral', 'supino'],

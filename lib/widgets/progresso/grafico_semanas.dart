@@ -2,7 +2,9 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/datas.dart';
 import '../../services/estatisticas.dart';
+import '../../services/textos.dart';
 import '../../tema.dart';
 
 /// Gráfico de barras (fl_chart) com os treinos de cada semana.
@@ -33,8 +35,6 @@ class _GraficoSemanasState extends State<GraficoSemanas> {
   /// isso que faz as barras "crescerem" quando a tela abre.
   bool _mostrar = false;
 
-  static final _formatoDia = DateFormat('dd/MM');
-
   @override
   void initState() {
     super.initState();
@@ -43,8 +43,6 @@ class _GraficoSemanasState extends State<GraficoSemanas> {
       if (mounted) setState(() => _mostrar = true);
     });
   }
-
-  String _textoTreinos(int total) => total == 1 ? '1 treino' : '$total treinos';
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +124,7 @@ class _GraficoSemanasState extends State<GraficoSemanas> {
             getTooltipItem: (grupo, indiceGrupo, barra, indiceBarra) {
               final semana = semanas[grupo.x];
               return BarTooltipItem(
-                '${_textoTreinos(semana.total)}\n',
+                '${contar(semana.total, 'treino', 'treinos')}\n',
                 const TextStyle(
                   color: Colors.black,
                   fontWeight: FontWeight.w800,
@@ -134,8 +132,8 @@ class _GraficoSemanasState extends State<GraficoSemanas> {
                 children: [
                   TextSpan(
                     text:
-                        '${_formatoDia.format(semana.inicio)} a '
-                        '${_formatoDia.format(semana.fim)}',
+                        '${diaMes(semana.inicio)} a '
+                        '${diaMes(semana.fim)}',
                     style: const TextStyle(
                       color: Colors.black54,
                       fontWeight: FontWeight.w500,

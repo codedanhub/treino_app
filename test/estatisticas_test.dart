@@ -47,7 +47,8 @@ void main() {
 
       expect(semanas.last.sessoes.map((s) => s.id), ['a', 'b']);
       expect(semanas[6].sessoes.map((s) => s.id), ['d', 'c']); // em ordem
-      expect(totalDeTreinos(semanas), 4); // a "e" não conta
+      // Só 4 sessões entram nas 8 semanas: a "e" é antiga demais.
+      expect(semanas.fold(0, (soma, s) => soma + s.total), 4);
       expect(maiorTotal(semanas), 2);
     });
   });
