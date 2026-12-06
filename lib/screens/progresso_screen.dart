@@ -1,4 +1,3 @@
-import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,21 +5,30 @@ import '../models/sessao_treino.dart';
 import '../models/treino.dart';
 import '../services/estatisticas.dart';
 import '../services/treino_storage_service.dart';
+import '../tema.dart';
+import '../widgets/cartao_estatistica.dart';
 import '../widgets/estado_vazio.dart';
+import '../widgets/progresso/calendario_constancia.dart';
+import '../widgets/progresso/grafico_grupos.dart';
+import '../widgets/progresso/grafico_semanas.dart';
 
-/// Tudo o que a tela precisa, carregado de uma vez: as sessões (para as
-/// barras) e os nomes dos treinos (para a lista da semana tocada).
+/// Tudo o que a tela precisa, carregado de uma vez: as sessões e os treinos
+/// (para saber o nome e o grupo muscular de cada sessão).
 class _DadosProgresso {
   final List<SessaoTreino> sessoes;
-  final Map<String, String> nomesTreinos;
+  final List<Treino> treinos;
 
-  const _DadosProgresso(this.sessoes, this.nomesTreinos);
+  const _DadosProgresso(this.sessoes, this.treinos);
 }
 
-/// Tela de progresso: gráfico de barras com os treinos feitos por semana.
+/// Tela de progresso (recurso adicional do app). Mostra, de cima para baixo:
+/// 1) três números: total de treinos, sequência atual e melhor semana;
+/// 2) o calendário de constância das últimas 12 semanas (mapa de calor);
+/// 3) o gráfico de barras por semana (toque numa barra para ver a lista);
+/// 4) a rosca dos grupos musculares (toque numa fatia para destacar).
 ///
-/// É o recurso adicional do app. StatefulWidget porque guarda o Future dos
-/// dados e qual barra o usuário tocou.
+/// Os cálculos ficam em services/estatisticas.dart (funções puras, testadas
+/// em test/estatisticas_test.dart); aqui só desenhamos o resultado.
 class ProgressoScreen extends StatefulWidget {
   const ProgressoScreen({super.key});
 
@@ -29,8 +37,9 @@ class ProgressoScreen extends StatefulWidget {
 }
 
 class _ProgressoScreenState extends State<ProgressoScreen> {
-  /// Quantas semanas aparecem no gráfico (a atual e as 7 anteriores).
-  static const _quantidadeSemanas = 8;
+  /// Quantas semanas aparecem no gráfico de barras e no calendário.
+  static const _semanasNoGrafico = 8;
+  static const _semanasNoCalendario = 12;
 
   final _storage = TreinoStorageService();
   late Future<_DadosProgresso> _futuroDados;
@@ -38,7 +47,6 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
   /// Índice da barra tocada (0 = semana mais antiga), ou null se nenhuma.
   int? _semanaSelecionada;
 
-  // DateFormat (pacote intl) formata datas: 'dd/MM' vira "01/12".
   static final _formatoDia = DateFormat('dd/MM');
 
   @override
@@ -50,9 +58,7 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
   Future<_DadosProgresso> _carregar() async {
     final sessoes = await _storage.carregarSessoes();
     final treinos = await _storage.carregarTreinos();
-    // Map id -> nome, para achar o nome do treino de cada sessão.
-    final nomes = {for (final t in treinos) t.id: t.nome};
-    return _DadosProgresso(sessoes, nomes);
+    return _DadosProgresso(sessoes, treinos);
   }
 
   void _recarregar() {
@@ -64,8 +70,6 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
 
   String _intervalo(ResumoSemana semana) =>
       '${_formatoDia.format(semana.inicio)} a ${_formatoDia.format(semana.fim)}';
-
-  String _textoTreinos(int total) => total == 1 ? '1 treino' : '$total treinos';
 
   @override
   Widget build(BuildContext context) {
@@ -97,168 +101,128 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
           final dados = snapshot.data!;
           if (dados.sessoes.isEmpty) {
             return const EstadoVazio(
-              icone: Icons.bar_chart,
+              icone: Icons.insights,
               titulo: 'Registre um treino para ver seu progresso',
               mensagem:
                   'Abra um treino e toque em "Registrar treino de hoje". '
-                  'Cada registro vira parte de uma barra do gráfico.',
+                  'Cada registro aparece no calendário e nos gráficos.',
             );
           }
 
-          final semanas = sessoesPorSemana(
-            dados.sessoes,
-            quantidade: _quantidadeSemanas,
-          );
-          return _construirConteudo(semanas, dados.nomesTreinos);
+          return _construirConteudo(dados);
         },
       ),
     );
   }
 
-  /// Resumo + gráfico + lista da semana tocada, tudo em um ListView
-  /// para rolar em telas pequenas sem overflow.
-  Widget _construirConteudo(
-    List<ResumoSemana> semanas,
-    Map<String, String> nomesTreinos,
-  ) {
-    final tema = Theme.of(context);
-    final total = totalDeTreinos(semanas);
-    final media = total / semanas.length;
+  /// Tudo dentro de um ListView para rolar em telas pequenas sem overflow.
+  Widget _construirConteudo(_DadosProgresso dados) {
+    final sessoes = dados.sessoes;
+    final agora = DateTime.now();
+
+    // Map id -> treino, para achar o nome e o grupo de cada sessão.
+    final nomes = {for (final t in dados.treinos) t.id: t.nome};
+    final grupos = {for (final t in dados.treinos) t.id: t.grupoMuscular};
+
+    final semanas = sessoesPorSemana(sessoes, quantidade: _semanasNoGrafico);
+    final sequencia = sequenciaDeSemanas(sessoes);
+    final melhor = melhorSemana(sessoes);
+
+    // Segunda-feira da primeira coluna do calendário: a desta semana menos
+    // 11 semanas.
+    final segundaAtual = inicioDaSemana(agora);
+    final inicioCalendario = DateTime(
+      segundaAtual.year,
+      segundaAtual.month,
+      segundaAtual.day - (_semanasNoCalendario - 1) * 7,
+    );
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        Text('Treinos por semana', style: tema.textTheme.titleMedium),
-        const SizedBox(height: 4),
-        Text(
-          '${_textoTreinos(total)} nas últimas ${semanas.length} semanas · '
-          'média de ${media.toStringAsFixed(1).replaceAll('.', ',')} por semana',
-          style: tema.textTheme.bodyMedium?.copyWith(
-            color: tema.colorScheme.onSurfaceVariant,
+        // 1) Os três números em destaque. IntrinsicHeight + stretch deixa os
+        // três cartões com a mesma altura, mesmo quando um rótulo quebra
+        // em duas linhas e outro não.
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: CartaoEstatistica(
+                  icone: Icons.check_circle,
+                  valor: '${sessoes.length}',
+                  rotulo: 'treinos no total',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: CartaoEstatistica(
+                  icone: Icons.local_fire_department,
+                  cor: CoresApp.laranja,
+                  valor: '$sequencia',
+                  rotulo: sequencia == 1
+                      ? 'semana seguida'
+                      : 'semanas seguidas',
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: CartaoEstatistica(
+                  icone: Icons.emoji_events,
+                  cor: const Color(0xFFFFC145),
+                  valor: '$melhor',
+                  rotulo: 'na melhor semana',
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 24),
-        // O gráfico precisa de uma altura definida dentro do ListView.
-        SizedBox(height: 260, child: _construirGrafico(semanas)),
         const SizedBox(height: 16),
-        const Divider(),
-        _construirDetalhesSemana(semanas, nomesTreinos),
+
+        // 2) Calendário de constância.
+        _Secao(
+          titulo: 'Constância',
+          subtitulo: 'Últimas $_semanasNoCalendario semanas · toque num dia',
+          child: CalendarioConstancia(
+            grade: gradeDoCalendario(sessoes, semanas: _semanasNoCalendario),
+            inicio: inicioCalendario,
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 3) Barras por semana + lista da semana tocada.
+        _Secao(
+          titulo: 'Treinos por semana',
+          subtitulo: 'Toque numa barra para ver os treinos',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // O gráfico precisa de uma altura definida dentro do ListView.
+              SizedBox(
+                height: 200,
+                child: GraficoSemanas(
+                  semanas: semanas,
+                  selecionada: _semanaSelecionada,
+                  aoSelecionar: (indice) =>
+                      setState(() => _semanaSelecionada = indice),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _construirDetalhesSemana(semanas, nomes),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 4) Rosca dos grupos musculares.
+        _Secao(
+          titulo: 'Grupos musculares',
+          subtitulo: 'O que você mais treinou · toque numa fatia',
+          child: GraficoGrupos(
+            distribuicao: distribuicaoPorGrupo(sessoes, grupos),
+          ),
+        ),
       ],
-    );
-  }
-
-  Widget _construirGrafico(List<ResumoSemana> semanas) {
-    final cores = Theme.of(context).colorScheme;
-    final maior = maiorTotal(semanas);
-
-    // Teto do eixo Y um pouco acima da maior barra, para o tooltip caber.
-    final maxY = (maior < 4 ? 4 : maior + 1).toDouble();
-    // Com muitos treinos, marca o eixo de 2 em 2 (ou mais) para não amontoar.
-    final intervaloY = (maxY / 5).ceilToDouble().clamp(1, 100).toDouble();
-
-    return BarChart(
-      BarChartData(
-        maxY: maxY,
-        alignment: BarChartAlignment.spaceAround,
-        // Cada semana vira um grupo com uma barra (rod).
-        // x é a posição (índice) e toY é a altura (quantidade de treinos).
-        barGroups: [
-          for (var i = 0; i < semanas.length; i++)
-            BarChartGroupData(
-              x: i,
-              barRods: [
-                BarChartRodData(
-                  toY: semanas[i].total.toDouble(),
-                  width: 22,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(6),
-                  ),
-                  // A barra tocada fica com uma cor mais forte.
-                  color: i == _semanaSelecionada
-                      ? cores.tertiary
-                      : cores.primary,
-                ),
-              ],
-            ),
-        ],
-        gridData: FlGridData(
-          drawVerticalLine: false,
-          horizontalInterval: intervaloY,
-        ),
-        borderData: FlBorderData(show: false),
-        titlesData: FlTitlesData(
-          topTitles: const AxisTitles(),
-          rightTitles: const AxisTitles(),
-          leftTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 28,
-              interval: intervaloY,
-              getTitlesWidget: (valor, meta) => SideTitleWidget(
-                meta: meta,
-                child: Text(
-                  valor.toInt().toString(),
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-            ),
-          ),
-          bottomTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              reservedSize: 28,
-              // Embaixo de cada barra, a data da segunda-feira da semana.
-              getTitlesWidget: (valor, meta) => SideTitleWidget(
-                meta: meta,
-                child: Text(
-                  DateFormat('d/M').format(semanas[valor.toInt()].inicio),
-                  style: const TextStyle(fontSize: 11),
-                ),
-              ),
-            ),
-          ),
-        ),
-        barTouchData: BarTouchData(
-          // Tooltip: o balão que aparece ao tocar na barra.
-          touchTooltipData: BarTouchTooltipData(
-            getTooltipColor: (_) => cores.inverseSurface,
-            fitInsideHorizontally: true,
-            fitInsideVertically: true,
-            maxContentWidth: 160,
-            getTooltipItem: (grupo, indiceGrupo, barra, indiceBarra) {
-              final semana = semanas[grupo.x];
-              return BarTooltipItem(
-                '${_textoTreinos(semana.total)}\n',
-                TextStyle(
-                  color: cores.onInverseSurface,
-                  fontWeight: FontWeight.bold,
-                ),
-                children: [
-                  TextSpan(
-                    text: _intervalo(semana),
-                    style: TextStyle(
-                      color: cores.onInverseSurface,
-                      fontWeight: FontWeight.normal,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          // touchCallback é chamado a cada toque. Quando o dedo solta em
-          // cima de uma barra (FlTapUpEvent num toque rápido, FlLongPressEnd
-          // depois de segurar), guardamos qual foi para mostrar a lista
-          // daquela semana embaixo do gráfico.
-          touchCallback: (evento, resposta) {
-            if (evento is! FlTapUpEvent && evento is! FlLongPressEnd) return;
-            final indice = resposta?.spot?.touchedBarGroupIndex;
-            if (indice != null && indice != _semanaSelecionada) {
-              setState(() => _semanaSelecionada = indice);
-            }
-          },
-        ),
-      ),
     );
   }
 
@@ -269,19 +233,20 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
   ) {
     final tema = Theme.of(context);
     final indice = _semanaSelecionada;
+    final cinza = tema.colorScheme.onSurfaceVariant;
 
     if (indice == null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Row(
-          children: [
-            Icon(Icons.touch_app, color: tema.colorScheme.outline),
-            const SizedBox(width: 8),
-            const Expanded(
-              child: Text('Toque em uma barra para ver os treinos da semana.'),
+      return Row(
+        children: [
+          Icon(Icons.touch_app, size: 18, color: cinza),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Toque em uma barra para ver os treinos da semana.',
+              style: tema.textTheme.bodySmall?.copyWith(color: cinza),
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
@@ -289,21 +254,27 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 8),
         Text(
           'Semana de ${_intervalo(semana)}',
-          style: tema.textTheme.titleSmall,
+          style: tema.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
+        const SizedBox(height: 4),
         if (semana.sessoes.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Text('Nenhum treino registrado nesta semana.'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Nenhum treino registrado nesta semana.',
+              style: TextStyle(color: cinza),
+            ),
           )
         else
           for (final sessao in semana.sessoes)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.check_circle_outline),
+              dense: true,
+              leading: const Icon(Icons.check_circle, color: CoresApp.limao),
               // Se o treino foi apagado, o nome não existe mais no Map.
               title: Text(nomesTreinos[sessao.treinoId] ?? 'Treino removido'),
               subtitle: Text(
@@ -312,6 +283,51 @@ class _ProgressoScreenState extends State<ProgressoScreen> {
               ),
             ),
       ],
+    );
+  }
+}
+
+/// Cartão arredondado com título e subtítulo, usado em cada parte da tela.
+class _Secao extends StatelessWidget {
+  final String titulo;
+  final String subtitulo;
+  final Widget child;
+
+  const _Secao({
+    required this.titulo,
+    required this.subtitulo,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: tema.colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            titulo,
+            style: tema.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitulo,
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 16),
+          child,
+        ],
+      ),
     );
   }
 }

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 ///
 /// É um StatelessWidget porque só exibe o que recebe: não guarda nenhum
 /// dado que muda com o tempo. Fica em um arquivo próprio para ser reusado
-/// na lista de treinos, na lista de exercícios e, mais tarde, no histórico.
+/// na lista de treinos, na lista de exercícios, no progresso e nos erros.
 class EstadoVazio extends StatelessWidget {
   final IconData icone;
   final String titulo;
@@ -34,11 +34,21 @@ class EstadoVazio extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icone, size: 72, color: tema.colorScheme.outline),
-              const SizedBox(height: 16),
+              // Ícone dentro de um círculo com a cor de destaque bem suave.
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: tema.colorScheme.primary.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icone, size: 44, color: tema.colorScheme.primary),
+              ),
+              const SizedBox(height: 20),
               Text(
                 titulo,
-                style: tema.textTheme.titleMedium,
+                style: tema.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
                 textAlign: TextAlign.center,
               ),
               if (mensagem != null) ...[
@@ -51,7 +61,7 @@ class EstadoVazio extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
               ],
-              if (acao != null) ...[const SizedBox(height: 16), acao!],
+              if (acao != null) ...[const SizedBox(height: 20), acao!],
             ],
           ),
         ),

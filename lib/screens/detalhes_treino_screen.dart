@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/treino.dart';
 import '../services/treino_storage_service.dart';
 import '../widgets/estado_vazio.dart';
+import '../widgets/estilo_grupo.dart';
 import '../widgets/exercicio_tile.dart';
 import 'formulario_treino_screen.dart';
 
@@ -127,6 +128,7 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final observacao = _treino.observacao;
+    final estilo = EstiloGrupo.doGrupo(_treino.grupoMuscular);
 
     // PopScope impede voltar no meio de uma exclusão.
     return PopScope(
@@ -158,24 +160,75 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
         // Tudo em um único ListView: cabeçalho e exercícios rolam juntos,
         // então uma observação longa não causa overflow.
         body: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            Padding(
+            // Cabeçalho com a cor e o ícone do grupo muscular.
+            Container(
               padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    estilo.cor.withValues(alpha: 0.30),
+                    tema.colorScheme.surfaceContainer,
+                  ],
+                ),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${_treino.nomeDiaSemana} · ${_treino.grupoMuscular}',
-                    style: tema.textTheme.titleMedium,
+                  Row(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: estilo.cor.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(estilo.icone, color: estilo.cor),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _treino.grupoMuscular,
+                              style: tema.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              '${_treino.nomeDiaSemana} · '
+                              '${_treino.exercicios.length} '
+                              '${_treino.exercicios.length == 1 ? 'exercício' : 'exercícios'}',
+                              style: tema.textTheme.bodyMedium?.copyWith(
+                                color: tema.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   if (observacao != null && observacao.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Text(observacao, style: tema.textTheme.bodyMedium),
                   ],
                 ],
               ),
             ),
-            const Divider(height: 1),
+            const SizedBox(height: 20),
+            Text(
+              'Exercícios',
+              style: tema.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 8),
             if (_treino.exercicios.isEmpty)
               const EstadoVazio(
                 icone: Icons.list_alt,
@@ -183,10 +236,8 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
                 mensagem: 'Toque em editar para adicionar exercícios.',
               )
             else
-              for (final exercicio in _treino.exercicios) ...[
-                ExercicioTile(exercicio: exercicio),
-                const Divider(height: 1),
-              ],
+              for (var i = 0; i < _treino.exercicios.length; i++)
+                ExercicioTile(exercicio: _treino.exercicios[i], numero: i + 1),
           ],
         ),
         // SafeArea evita que o botão fique embaixo da barra de navegação.

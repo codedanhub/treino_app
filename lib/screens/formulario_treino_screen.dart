@@ -261,6 +261,7 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
                       for (var i = 0; i < _exercicios.length; i++)
                         ExercicioTile(
                           exercicio: _exercicios[i],
+                          numero: i + 1,
                           aoEditar: () => _abrirDialogoExercicio(indice: i),
                           aoRemover: () =>
                               setState(() => _exercicios.removeAt(i)),

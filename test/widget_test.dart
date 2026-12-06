@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:treino_app/main.dart';
 import 'package:treino_app/models/treino.dart';
+import 'package:treino_app/widgets/treino_card.dart';
 
 void main() {
   setUp(() {
@@ -129,6 +130,11 @@ void main() {
   testWidgets('Busca filtra a lista e mostra aviso quando nada é encontrado', (
     tester,
   ) async {
+    // Tela de celular: o cabeçalho novo é alto e a lista precisa caber.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+
     const treinos = [
       Treino(id: '1', nome: 'Treino A', diaSemana: 1, grupoMuscular: 'Peito'),
       Treino(id: '2', nome: 'Treino B', diaSemana: 3, grupoMuscular: 'Costas'),
@@ -139,21 +145,27 @@ void main() {
 
     await tester.pumpWidget(const TreinoApp());
     await tester.pumpAndSettle();
-    expect(find.text('Treino A'), findsOneWidget);
-    expect(find.text('Treino B'), findsOneWidget);
+    expect(cartao('Treino A'), findsOneWidget);
+    expect(cartao('Treino B'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'costas');
     await tester.pumpAndSettle();
-    expect(find.text('Treino A'), findsNothing);
-    expect(find.text('Treino B'), findsOneWidget);
+    expect(cartao('Treino A'), findsNothing);
+    expect(cartao('Treino B'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'ombro');
     await tester.pumpAndSettle();
     expect(find.text('Nenhum treino encontrado'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Limpar filtros'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Limpar filtros'));
     await tester.pumpAndSettle();
-    expect(find.text('Treino A'), findsOneWidget);
-    expect(find.text('Treino B'), findsOneWidget);
+    expect(cartao('Treino A'), findsOneWidget);
+    expect(cartao('Treino B'), findsOneWidget);
   });
 }
+
+/// Procura o nome só dentro dos cartões da lista (o cartão "Treino de hoje"
+/// também pode mostrar o nome, dependendo do dia em que o teste roda).
+Finder cartao(String nome) => find.widgetWithText(TreinoCard, nome);

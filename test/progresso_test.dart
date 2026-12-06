@@ -57,27 +57,43 @@ void main() {
     });
     await abrirProgresso(tester);
 
-    expect(find.byType(BarChart), findsOneWidget);
-    expect(
-      find.textContaining('3 treinos nas últimas 8 semanas'),
-      findsOneWidget,
-    );
+    // Os três números do topo.
+    expect(find.text('treinos no total'), findsOneWidget);
+    expect(find.text('semanas seguidas'), findsNothing);
+    expect(find.text('semana seguida'), findsOneWidget);
+    expect(find.text('na melhor semana'), findsOneWidget);
+
+    // As três seções.
+    expect(find.text('Constância'), findsOneWidget);
+    expect(find.text('Treinos por semana'), findsOneWidget);
+
+    // Rola até o gráfico de barras e toca na última barra (semana atual).
+    // Com 8 barras distribuídas por igual, o centro da última fica a 7,5/8
+    // da largura; a altura é um pouco acima dos rótulos de baixo (28).
+    await tester.ensureVisible(find.byType(BarChart));
+    await tester.pumpAndSettle();
     expect(
       find.text('Toque em uma barra para ver os treinos da semana.'),
       findsOneWidget,
     );
-
-    // Toca na última barra (semana atual): fica no último oitavo da área
-    // do gráfico, logo acima dos rótulos de baixo.
     final area = tester.getRect(find.byType(BarChart));
-    const reservadoEsquerda = 28.0;
-    final larguraUtil = area.width - reservadoEsquerda;
-    final x = area.left + reservadoEsquerda + larguraUtil * (7.5 / 8);
+    final x = area.left + area.width * (7.5 / 8);
     final y = area.bottom - 28 - 20;
     await tester.tapAt(Offset(x, y));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Semana de'), findsOneWidget);
     expect(find.text('Treino A'), findsNWidgets(3));
+
+    // Rosca dos grupos: o único grupo é Peito (100%). Tocar na legenda
+    // destaca a fatia e mostra o nome no centro da rosca.
+    await tester.scrollUntilVisible(find.text('Peito · 100%'), 200);
+    await tester.pumpAndSettle();
+    expect(find.byType(PieChart), findsOneWidget);
+    expect(find.text('Peito'), findsNothing);
+    await tester.tap(find.text('Peito · 100%'));
+    await tester.pumpAndSettle();
+    expect(find.text('Peito'), findsOneWidget);
+    expect(find.text('3 · 100%'), findsOneWidget);
   });
 }
