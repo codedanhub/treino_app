@@ -79,6 +79,51 @@ void main() {
     // Voltou para a lista, que recarregou sem reiniciar o app.
     expect(find.text('Treino A'), findsOneWidget);
     expect(find.text('Nenhum treino cadastrado'), findsNothing);
+    // E avisou o sucesso com um SnackBar.
+    expect(find.text('Treino "Treino A" criado.'), findsOneWidget);
+  });
+
+  testWidgets('Excluir pede confirmação, volta à lista e avisa o sucesso', (
+    tester,
+  ) async {
+    const treino = Treino(
+      id: '1',
+      nome: 'Treino A',
+      diaSemana: 1,
+      grupoMuscular: 'Peito',
+    );
+    SharedPreferences.setMockInitialValues({
+      'treinos': jsonEncode([treino.toMap()]),
+    });
+
+    await tester.pumpWidget(const TreinoApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Treino A'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Excluir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Excluir treino?'), findsOneWidget);
+
+    // O botão "Excluir" do diálogo (o ícone da AppBar só tem tooltip).
+    await tester.tap(find.widgetWithText(FilledButton, 'Excluir'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nenhum treino cadastrado'), findsOneWidget);
+    expect(find.text('Treino "Treino A" excluído.'), findsOneWidget);
+  });
+
+  testWidgets('Dados corrompidos mostram erro com botão Tentar novamente', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({'treinos': 'isto não é JSON'});
+
+    await tester.pumpWidget(const TreinoApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Erro ao carregar os treinos'), findsOneWidget);
+    expect(find.textContaining('corrompidos'), findsOneWidget);
+    expect(find.text('Tentar novamente'), findsOneWidget);
   });
 
   testWidgets('Busca filtra a lista e mostra aviso quando nada é encontrado', (

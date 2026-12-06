@@ -9,7 +9,8 @@ import 'formulario_treino_screen.dart';
 /// Mostra um treino com todos os exercícios e as ações sobre ele.
 ///
 /// Recebe o [treino] pelo construtor (enviado pelo Navigator.push da lista).
-/// É StatefulWidget porque, depois de editar, o treino mostrado muda.
+/// É StatefulWidget porque, depois de editar, o treino mostrado muda, e
+/// porque precisa lembrar se há uma operação em andamento.
 class DetalhesTreinoScreen extends StatefulWidget {
   final Treino treino;
 
@@ -26,6 +27,11 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
   /// quando o usuário edita (widget.treino é final e não pode mudar).
   late Treino _treino;
 
+  /// true enquanto exclui ou registra. Serve para mostrar a barra de
+  /// carregamento e desabilitar os botões, evitando dois toques seguidos
+  /// (ex: registrar a mesma sessão duas vezes).
+  bool _ocupado = false;
+
   @override
   void initState() {
     super.initState();
@@ -41,8 +47,9 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
         builder: (_) => FormularioTreinoScreen(treino: _treino),
       ),
     );
-    if (atualizado != null) {
+    if (atualizado != null && mounted) {
       setState(() => _treino = atualizado);
+      _mostrarMensagem('Alterações salvas.');
     }
   }
 
@@ -70,98 +77,133 @@ class _DetalhesTreinoScreenState extends State<DetalhesTreinoScreen> {
     );
     if (confirmou != true) return;
 
-    try {
-      await _storage.excluirTreino(_treino.id);
-      if (!mounted) return;
-      // Fecha esta tela avisando a lista que o treino foi excluído.
+    final deuCerto = await _executar(() => _storage.excluirTreino(_treino.id));
+    if (deuCerto && mounted) {
+      // Fecha esta tela avisando a lista que o treino foi excluído
+      // (a lista é quem mostra o SnackBar de sucesso).
       Navigator.pop(context, 'excluido');
-    } on StorageException catch (e) {
-      _mostrarMensagem(e.mensagem);
     }
   }
 
   Future<void> _registrarHoje() async {
+    final deuCerto = await _executar(
+      () => _storage.registrarSessao(_treino.id),
+    );
+    if (deuCerto) _mostrarMensagem('Treino de hoje registrado!');
+  }
+
+  /// Roda uma operação no armazenamento mostrando o carregamento e tratando
+  /// o erro em um lugar só. Devolve true se deu certo.
+  Future<bool> _executar(Future<void> Function() operacao) async {
+    setState(() => _ocupado = true);
     try {
-      await _storage.registrarSessao(_treino.id);
-      _mostrarMensagem('Treino de hoje registrado!');
+      await operacao();
+      return true;
     } on StorageException catch (e) {
-      _mostrarMensagem(e.mensagem);
+      _mostrarMensagem(e.mensagem, erro: true);
+      return false;
+    } catch (_) {
+      _mostrarMensagem('Ocorreu um erro inesperado.', erro: true);
+      return false;
+    } finally {
+      // finally roda sempre, com ou sem erro: a tela nunca fica travada.
+      if (mounted) setState(() => _ocupado = false);
     }
   }
 
-  void _mostrarMensagem(String texto) {
+  void _mostrarMensagem(String texto, {bool erro = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(texto)));
+    final cores = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(texto),
+        // Erro em vermelho para não ser confundido com sucesso.
+        backgroundColor: erro ? cores.error : null,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final observacao = _treino.observacao;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_treino.nome),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            tooltip: 'Editar',
-            onPressed: _editar,
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete),
-            tooltip: 'Excluir',
-            onPressed: _excluir,
-          ),
-        ],
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Cabeçalho com as informações gerais do treino
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${_treino.nomeDiaSemana} · ${_treino.grupoMuscular}',
-                  style: tema.textTheme.titleMedium,
-                ),
-                if (_treino.observacao != null &&
-                    _treino.observacao!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(_treino.observacao!, style: tema.textTheme.bodyMedium),
-                ],
-              ],
+    // PopScope impede voltar no meio de uma exclusão.
+    return PopScope(
+      canPop: !_ocupado,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_treino.nome),
+          actions: [
+            // onPressed null desabilita o botão enquanto está ocupado.
+            IconButton(
+              icon: const Icon(Icons.edit),
+              tooltip: 'Editar',
+              onPressed: _ocupado ? null : _editar,
             ),
-          ),
-          const Divider(height: 1),
-          // Expanded faz a lista ocupar o espaço que sobra e rolar,
-          // evitando overflow quando há muitos exercícios.
-          Expanded(
-            child: _treino.exercicios.isEmpty
-                ? const EstadoVazio(
-                    icone: Icons.list_alt,
-                    titulo: 'Nenhum exercício neste treino',
-                    mensagem: 'Toque em editar para adicionar exercícios.',
-                  )
-                : ListView.separated(
-                    itemCount: _treino.exercicios.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, indice) =>
-                        ExercicioTile(exercicio: _treino.exercicios[indice]),
+            IconButton(
+              icon: const Icon(Icons.delete),
+              tooltip: 'Excluir',
+              onPressed: _ocupado ? null : _excluir,
+            ),
+          ],
+          // Barra fininha de carregamento logo abaixo do título.
+          bottom: _ocupado
+              ? const PreferredSize(
+                  preferredSize: Size.fromHeight(4),
+                  child: LinearProgressIndicator(),
+                )
+              : null,
+        ),
+        // Tudo em um único ListView: cabeçalho e exercícios rolam juntos,
+        // então uma observação longa não causa overflow.
+        body: ListView(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${_treino.nomeDiaSemana} · ${_treino.grupoMuscular}',
+                    style: tema.textTheme.titleMedium,
                   ),
-          ),
-        ],
-      ),
-      // SafeArea evita que o botão fique embaixo da barra de navegação.
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            onPressed: _registrarHoje,
-            icon: const Icon(Icons.check_circle),
-            label: const Text('Registrar treino de hoje'),
+                  if (observacao != null && observacao.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(observacao, style: tema.textTheme.bodyMedium),
+                  ],
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            if (_treino.exercicios.isEmpty)
+              const EstadoVazio(
+                icone: Icons.list_alt,
+                titulo: 'Nenhum exercício neste treino',
+                mensagem: 'Toque em editar para adicionar exercícios.',
+              )
+            else
+              for (final exercicio in _treino.exercicios) ...[
+                ExercicioTile(exercicio: exercicio),
+                const Divider(height: 1),
+              ],
+          ],
+        ),
+        // SafeArea evita que o botão fique embaixo da barra de navegação.
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: FilledButton.icon(
+              onPressed: _ocupado ? null : _registrarHoje,
+              // Enquanto grava, o ícone vira um indicador girando.
+              icon: _ocupado
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check_circle),
+              label: const Text('Registrar treino de hoje'),
+            ),
           ),
         ),
       ),

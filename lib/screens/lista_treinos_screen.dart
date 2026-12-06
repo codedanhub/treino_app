@@ -63,12 +63,19 @@ class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
   }
 
   Future<void> _abrirFormulario() async {
-    // "await" espera o usuário voltar da tela de formulário.
-    await Navigator.push(
+    // "await" espera o usuário voltar da tela de formulário. Ela devolve o
+    // treino salvo, ou null se o usuário voltou sem salvar.
+    final criado = await Navigator.push<Treino>(
       context,
       MaterialPageRoute(builder: (_) => const FormularioTreinoScreen()),
     );
     _recarregar();
+
+    if (criado != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Treino "${criado.nome}" criado.')),
+      );
+    }
   }
 
   Future<void> _abrirDetalhes(Treino treino) async {
@@ -156,12 +163,21 @@ class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
             return const Center(child: CircularProgressIndicator());
           }
 
-          // 2) Deu erro ao ler o armazenamento
+          // 2) Deu erro ao ler o armazenamento. O serviço lança
+          // StorageException com uma mensagem pronta para o usuário.
           if (snapshot.hasError) {
+            final erro = snapshot.error;
             return EstadoVazio(
               icone: Icons.error_outline,
               titulo: 'Erro ao carregar os treinos',
-              mensagem: '${snapshot.error}',
+              mensagem: erro is StorageException
+                  ? erro.mensagem
+                  : 'Ocorreu um erro inesperado.',
+              acao: FilledButton.icon(
+                onPressed: _recarregar,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tentar novamente'),
+              ),
             );
           }
 

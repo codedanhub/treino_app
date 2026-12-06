@@ -134,135 +134,159 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
       // Volta para a tela anterior entregando o treino salvo.
       Navigator.pop(context, treino);
     } on StorageException catch (e) {
-      if (!mounted) return;
-      setState(() => _salvando = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.mensagem)));
+      _mostrarErro(e.mensagem);
+    } catch (_) {
+      _mostrarErro('Ocorreu um erro inesperado ao salvar.');
     }
+  }
+
+  /// Em caso de erro, libera o botão de novo (para tentar outra vez) e
+  /// mostra a mensagem em vermelho. Os dados digitados continuam na tela.
+  void _mostrarErro(String mensagem) {
+    if (!mounted) return;
+    setState(() => _salvando = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(mensagem),
+        backgroundColor: Theme.of(context).colorScheme.error,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(_ehEdicao ? 'Editar treino' : 'Novo treino')),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: _modoValidacao,
-        // ListView para a tela rolar quando o teclado abre (evita overflow).
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            TextFormField(
-              controller: _nomeController,
-              decoration: const InputDecoration(
-                labelText: 'Nome do treino',
-                hintText: 'Ex: Treino A',
+    // PopScope impede sair da tela no meio do salvamento.
+    return PopScope(
+      canPop: !_salvando,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_ehEdicao ? 'Editar treino' : 'Novo treino'),
+        ),
+        body: Form(
+          key: _formKey,
+          autovalidateMode: _modoValidacao,
+          // ListView para a tela rolar quando o teclado abre (evita overflow).
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              TextFormField(
+                controller: _nomeController,
+                decoration: const InputDecoration(
+                  labelText: 'Nome do treino',
+                  hintText: 'Ex: Treino A',
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                validator: validarNome,
               ),
-              textCapitalization: TextCapitalization.sentences,
-              validator: validarNome,
-            ),
-            const SizedBox(height: 16),
-            DropdownButtonFormField<int>(
-              initialValue: _diaSemana,
-              decoration: const InputDecoration(labelText: 'Dia da semana'),
-              hint: const Text('Escolha o dia'),
-              items: [
-                for (var dia = 1; dia <= 7; dia++)
-                  DropdownMenuItem(
-                    value: dia,
-                    child: Text(Treino.diasDaSemana[dia]),
-                  ),
-              ],
-              onChanged: (valor) => setState(() => _diaSemana = valor),
-              validator: (valor) =>
-                  valor == null ? 'Escolha o dia da semana' : null,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _grupoController,
-              decoration: const InputDecoration(
-                labelText: 'Grupo muscular',
-                hintText: 'Ex: Peito e tríceps',
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                initialValue: _diaSemana,
+                decoration: const InputDecoration(labelText: 'Dia da semana'),
+                hint: const Text('Escolha o dia'),
+                items: [
+                  for (var dia = 1; dia <= 7; dia++)
+                    DropdownMenuItem(
+                      value: dia,
+                      child: Text(Treino.diasDaSemana[dia]),
+                    ),
+                ],
+                onChanged: (valor) => setState(() => _diaSemana = valor),
+                validator: (valor) =>
+                    valor == null ? 'Escolha o dia da semana' : null,
               ),
-              textCapitalization: TextCapitalization.sentences,
-              validator: _obrigatorio,
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _observacaoController,
-              decoration: const InputDecoration(
-                labelText: 'Observação (opcional)',
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _grupoController,
+                decoration: const InputDecoration(
+                  labelText: 'Grupo muscular',
+                  hintText: 'Ex: Peito e tríceps',
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                validator: _obrigatorio,
               ),
-              maxLines: 2,
-            ),
-            const SizedBox(height: 24),
-            // A lista de exercícios não é um campo de texto, mas também
-            // precisa ser validada (pelo menos 1). O FormField faz ela
-            // participar do validate() do Form, como os outros campos.
-            FormField<List<Exercicio>>(
-              validator: (_) => _exercicios.isEmpty
-                  ? 'Adicione pelo menos 1 exercício'
-                  : null,
-              builder: (campo) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Exercícios (${_exercicios.length})',
-                          style: tema.textTheme.titleMedium,
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _observacaoController,
+                decoration: const InputDecoration(
+                  labelText: 'Observação (opcional)',
+                ),
+                maxLines: 2,
+              ),
+              const SizedBox(height: 24),
+              // A lista de exercícios não é um campo de texto, mas também
+              // precisa ser validada (pelo menos 1). O FormField faz ela
+              // participar do validate() do Form, como os outros campos.
+              FormField<List<Exercicio>>(
+                validator: (_) => _exercicios.isEmpty
+                    ? 'Adicione pelo menos 1 exercício'
+                    : null,
+                builder: (campo) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Exercícios (${_exercicios.length})',
+                            style: tema.textTheme.titleMedium,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await _abrirDialogoExercicio();
+                            // Revalida para a mensagem sumir ao adicionar.
+                            if (campo.hasError) campo.validate();
+                          },
+                          icon: const Icon(Icons.add),
+                          label: const Text('Adicionar'),
+                        ),
+                      ],
+                    ),
+                    if (campo.hasError)
+                      Text(
+                        campo.errorText!,
+                        // Mesmo tamanho e cor das mensagens dos outros campos.
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: tema.colorScheme.error,
                         ),
                       ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          await _abrirDialogoExercicio();
-                          // Revalida para a mensagem sumir ao adicionar.
-                          if (campo.hasError) campo.validate();
-                        },
-                        icon: const Icon(Icons.add),
-                        label: const Text('Adicionar'),
-                      ),
-                    ],
-                  ),
-                  if (campo.hasError)
-                    Text(
-                      campo.errorText!,
-                      // Mesmo tamanho e cor das mensagens dos outros campos.
-                      style: tema.textTheme.bodySmall?.copyWith(
-                        color: tema.colorScheme.error,
-                      ),
-                    ),
-                  if (_exercicios.isEmpty)
-                    const EstadoVazio(
-                      icone: Icons.list_alt,
-                      titulo: 'Nenhum exercício ainda',
-                    )
-                  else
-                    for (var i = 0; i < _exercicios.length; i++)
-                      ExercicioTile(
-                        exercicio: _exercicios[i],
-                        aoEditar: () => _abrirDialogoExercicio(indice: i),
-                        aoRemover: () =>
-                            setState(() => _exercicios.removeAt(i)),
-                      ),
-                ],
+                    if (_exercicios.isEmpty)
+                      const EstadoVazio(
+                        icone: Icons.list_alt,
+                        titulo: 'Nenhum exercício ainda',
+                      )
+                    else
+                      for (var i = 0; i < _exercicios.length; i++)
+                        ExercicioTile(
+                          exercicio: _exercicios[i],
+                          aoEditar: () => _abrirDialogoExercicio(indice: i),
+                          aoRemover: () =>
+                              setState(() => _exercicios.removeAt(i)),
+                        ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      // Botão fixo embaixo: fica sempre visível, mesmo com muitos exercícios.
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: FilledButton.icon(
-            // null desabilita o botão enquanto está salvando.
-            onPressed: _salvando ? null : _salvar,
-            icon: const Icon(Icons.save),
-            label: const Text('Salvar treino'),
+        // Botão fixo embaixo: fica sempre visível, mesmo com muitos exercícios.
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: FilledButton.icon(
+              // null desabilita o botão enquanto está salvando: assim um
+              // segundo toque rápido não cria o mesmo treino duas vezes.
+              onPressed: _salvando ? null : _salvar,
+              icon: _salvando
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save),
+              label: Text(_salvando ? 'Salvando...' : 'Salvar treino'),
+            ),
           ),
         ),
       ),

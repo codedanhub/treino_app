@@ -31,20 +31,56 @@ class TreinoStorageService {
 
   // ------------------------------------------------------------ Treinos
 
-  Future<List<Treino>> carregarTreinos() async {
+  /// Lê uma lista salva na [chave], convertendo cada item com [converter].
+  ///
+  /// Serve para treinos e sessões, que são lidos do mesmo jeito:
+  /// - nada salvo ou texto vazio: lista vazia (primeira vez no app);
+  /// - texto que não é uma lista JSON: StorageException com mensagem clara
+  ///   (os dados não são apagados, para não perder nada sem querer);
+  /// - um item estragado no meio: só ele é pulado, os outros carregam.
+  Future<List<T>> _lerLista<T>(
+    String chave,
+    T Function(Map<String, dynamic>) converter,
+    String descricao,
+  ) async {
+    final String? texto;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final texto = prefs.getString(_chaveTreinos);
-      if (texto == null) return []; // primeira vez: ainda não tem nada salvo
-
-      final lista = jsonDecode(texto) as List<dynamic>;
-      return lista
-          .map((item) => Treino.fromMap(item as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      throw StorageException('Não foi possível carregar os treinos: $e');
+      texto = prefs.getString(chave);
+    } catch (_) {
+      throw StorageException('Não foi possível acessar $descricao.');
     }
+    if (texto == null || texto.trim().isEmpty) return [];
+
+    final Object? dados;
+    try {
+      dados = jsonDecode(texto);
+    } on FormatException {
+      throw StorageException(
+        'Não foi possível ler $descricao: os dados estão corrompidos.',
+      );
+    }
+    if (dados is! List) {
+      throw StorageException(
+        'Não foi possível ler $descricao: formato inesperado.',
+      );
+    }
+
+    final resultado = <T>[];
+    for (final item in dados) {
+      try {
+        resultado.add(converter(item as Map<String, dynamic>));
+      } catch (_) {
+        // Item ilegível (sem id, tipo errado...): ignora só ele. Ele some
+        // de vez no próximo salvamento, o que é aceitável porque já não
+        // dava para usá-lo.
+      }
+    }
+    return resultado;
   }
+
+  Future<List<Treino>> carregarTreinos() =>
+      _lerLista(_chaveTreinos, Treino.fromMap, 'os treinos salvos');
 
   Future<void> adicionarTreino(Treino treino) async {
     final treinos = await carregarTreinos();
@@ -79,27 +115,17 @@ class TreinoStorageService {
       final prefs = await SharedPreferences.getInstance();
       final texto = jsonEncode(treinos.map((t) => t.toMap()).toList());
       await prefs.setString(_chaveTreinos, texto);
-    } catch (e) {
-      throw StorageException('Não foi possível salvar os treinos: $e');
+    } catch (_) {
+      throw StorageException(
+        'Não foi possível salvar os treinos. Tente novamente.',
+      );
     }
   }
 
   // ------------------------------------------------------------ Sessões
 
-  Future<List<SessaoTreino>> carregarSessoes() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final texto = prefs.getString(_chaveSessoes);
-      if (texto == null) return [];
-
-      final lista = jsonDecode(texto) as List<dynamic>;
-      return lista
-          .map((item) => SessaoTreino.fromMap(item as Map<String, dynamic>))
-          .toList();
-    } catch (e) {
-      throw StorageException('Não foi possível carregar o histórico: $e');
-    }
-  }
+  Future<List<SessaoTreino>> carregarSessoes() =>
+      _lerLista(_chaveSessoes, SessaoTreino.fromMap, 'o histórico salvo');
 
   /// Registra que o treino [treinoId] foi feito na [data] (padrão: agora).
   Future<SessaoTreino> registrarSessao(
@@ -122,8 +148,10 @@ class TreinoStorageService {
       final prefs = await SharedPreferences.getInstance();
       final texto = jsonEncode(sessoes.map((s) => s.toMap()).toList());
       await prefs.setString(_chaveSessoes, texto);
-    } catch (e) {
-      throw StorageException('Não foi possível salvar o histórico: $e');
+    } catch (_) {
+      throw StorageException(
+        'Não foi possível salvar o histórico. Tente novamente.',
+      );
     }
   }
 }

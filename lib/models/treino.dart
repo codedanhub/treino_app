@@ -52,16 +52,35 @@ class Treino {
     };
   }
 
+  /// Lê o treino do Map salvo, tolerando dados incompletos: só o id é
+  /// indispensável (sem ele, FormatException e o item é descartado). Um
+  /// exercício estragado é pulado sem perder o treino inteiro.
   factory Treino.fromMap(Map<String, dynamic> map) {
-    final listaExercicios = (map['exercicios'] as List<dynamic>? ?? [])
-        .map((e) => Exercicio.fromMap(e as Map<String, dynamic>))
-        .toList();
+    final id = map['id'];
+    if (id is! String || id.isEmpty) {
+      throw const FormatException('Treino sem id');
+    }
+
+    final listaExercicios = <Exercicio>[];
+    final brutos = map['exercicios'];
+    if (brutos is List) {
+      for (final item in brutos) {
+        try {
+          listaExercicios.add(Exercicio.fromMap(item as Map<String, dynamic>));
+        } catch (_) {
+          // Exercício ilegível: ignora só ele.
+        }
+      }
+    }
+
+    // Dia fora de 1..7 quebraria o diasDaSemana[diaSemana]; usa segunda.
+    final dia = (map['diaSemana'] as num?)?.toInt() ?? 1;
 
     return Treino(
-      id: map['id'] as String,
-      nome: map['nome'] as String,
-      diaSemana: map['diaSemana'] as int,
-      grupoMuscular: map['grupoMuscular'] as String,
+      id: id,
+      nome: map['nome'] as String? ?? 'Sem nome',
+      diaSemana: (dia >= 1 && dia <= 7) ? dia : 1,
+      grupoMuscular: map['grupoMuscular'] as String? ?? 'Não informado',
       exercicios: listaExercicios,
       observacao: map['observacao'] as String?,
     );

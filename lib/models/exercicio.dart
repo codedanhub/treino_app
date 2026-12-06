@@ -34,15 +34,24 @@ class Exercicio {
   }
 
   /// Cria o objeto de volta a partir do Map lido do armazenamento.
+  ///
+  /// Os dados salvos podem vir incompletos (versão antiga do app, arquivo
+  /// mexido). Sem o id não dá para identificar o exercício, então lançamos
+  /// FormatException e quem chamou descarta só este item. Os outros campos
+  /// recebem um valor padrão em vez de travar o app.
   factory Exercicio.fromMap(Map<String, dynamic> map) {
+    final id = map['id'];
+    if (id is! String || id.isEmpty) {
+      throw const FormatException('Exercício sem id');
+    }
     return Exercicio(
-      id: map['id'] as String,
-      nome: map['nome'] as String,
-      series: map['series'] as int,
-      repeticoes: map['repeticoes'] as int,
-      // "as num?" aceita tanto 40 quanto 40.5 vindos do JSON.
+      id: id,
+      nome: map['nome'] as String? ?? 'Sem nome',
+      // "as num?" aceita 4 e 4.0; se faltar, usa 1.
+      series: (map['series'] as num?)?.toInt() ?? 1,
+      repeticoes: (map['repeticoes'] as num?)?.toInt() ?? 1,
       cargaKg: (map['cargaKg'] as num?)?.toDouble(),
-      descansoSeg: map['descansoSeg'] as int?,
+      descansoSeg: (map['descansoSeg'] as num?)?.toInt(),
     );
   }
 

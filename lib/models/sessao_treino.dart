@@ -27,11 +27,16 @@ class SessaoTreino {
     };
   }
 
+  /// Aqui todos os campos são indispensáveis (uma sessão sem data ou sem
+  /// treino não serve para o histórico). Se faltar algum, lança
+  /// FormatException e o serviço descarta só esta sessão.
   factory SessaoTreino.fromMap(Map<String, dynamic> map) {
-    return SessaoTreino(
-      id: map['id'] as String,
-      treinoId: map['treinoId'] as String,
-      data: DateTime.parse(map['data'] as String),
-    );
+    final id = map['id'];
+    final treinoId = map['treinoId'];
+    final data = DateTime.tryParse(map['data'] as String? ?? '');
+    if (id is! String || treinoId is! String || data == null) {
+      throw const FormatException('Sessão incompleta');
+    }
+    return SessaoTreino(id: id, treinoId: treinoId, data: data);
   }
 }
