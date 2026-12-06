@@ -10,11 +10,15 @@ class EstadoVazio extends StatelessWidget {
   final String titulo;
   final String? mensagem;
 
+  /// Botão opcional embaixo da mensagem (ex: "Limpar filtros").
+  final Widget? acao;
+
   const EstadoVazio({
     super.key,
     required this.icone,
     required this.titulo,
     this.mensagem,
+    this.acao,
   });
 
   @override
@@ -22,29 +26,34 @@ class EstadoVazio extends StatelessWidget {
     final tema = Theme.of(context);
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icone, size: 72, color: tema.colorScheme.outline),
-            const SizedBox(height: 16),
-            Text(
-              titulo,
-              style: tema.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            if (mensagem != null) ...[
-              const SizedBox(height: 8),
+      // Rola se faltar altura (ex: teclado aberto durante a busca), em vez
+      // de dar overflow.
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icone, size: 72, color: tema.colorScheme.outline),
+              const SizedBox(height: 16),
               Text(
-                mensagem!,
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  color: tema.colorScheme.onSurfaceVariant,
-                ),
+                titulo,
+                style: tema.textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
+              if (mensagem != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  mensagem!,
+                  style: tema.textTheme.bodyMedium?.copyWith(
+                    color: tema.colorScheme.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              if (acao != null) ...[const SizedBox(height: 16), acao!],
             ],
-          ],
+          ),
         ),
       ),
     );

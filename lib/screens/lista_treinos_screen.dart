@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../models/treino.dart';
+import '../services/filtro_treinos.dart';
 import '../services/treino_storage_service.dart';
 import '../widgets/estado_vazio.dart';
 import '../widgets/treino_card.dart';
 import 'detalhes_treino_screen.dart';
 import 'formulario_treino_screen.dart';
 
-/// Tela inicial: lista os treinos da semana.
+/// Tela inicial: lista os treinos da semana, com busca e filtro por dia.
 ///
 /// É um StatefulWidget porque a lista muda (quando um treino é criado,
-/// editado ou excluído) e a tela precisa se redesenhar com setState.
+/// editado ou excluído) e também a busca e o filtro escolhidos.
 class ListaTreinosScreen extends StatefulWidget {
   const ListaTreinosScreen({super.key});
 
@@ -20,30 +21,44 @@ class ListaTreinosScreen extends StatefulWidget {
 
 class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
   final _storage = TreinoStorageService();
+  final _buscaController = TextEditingController();
 
   /// Guardamos o Future em uma variável em vez de chamar carregarTreinos()
-  /// dentro do build. Se chamássemos no build, cada redesenho leria o
-  /// armazenamento de novo. Assim só recarrega quando nós pedimos.
+  /// dentro do build. Se chamássemos no build, cada redesenho (por exemplo,
+  /// a cada letra digitada na busca) leria o armazenamento de novo.
   late Future<List<Treino>> _futuroTreinos;
+
+  /// Filtros escolhidos. null em _diaFiltro significa "todos os dias".
+  String _busca = '';
+  int? _diaFiltro;
+
+  bool get _temFiltro => _busca.isNotEmpty || _diaFiltro != null;
 
   @override
   void initState() {
     super.initState();
-    _futuroTreinos = _carregarOrdenado();
+    _futuroTreinos = _storage.carregarTreinos();
   }
 
-  Future<List<Treino>> _carregarOrdenado() async {
-    final treinos = await _storage.carregarTreinos();
-    // Ordena de segunda (1) a domingo (7).
-    treinos.sort((a, b) => a.diaSemana.compareTo(b.diaSemana));
-    return treinos;
+  @override
+  void dispose() {
+    _buscaController.dispose();
+    super.dispose();
   }
 
   /// Troca o Future e chama setState: o FutureBuilder percebe o Future novo
   /// e mostra a lista atualizada, sem precisar reiniciar o app.
   void _recarregar() {
     setState(() {
-      _futuroTreinos = _carregarOrdenado();
+      _futuroTreinos = _storage.carregarTreinos();
+    });
+  }
+
+  void _limparFiltros() {
+    _buscaController.clear();
+    setState(() {
+      _busca = '';
+      _diaFiltro = null;
     });
   }
 
@@ -73,6 +88,62 @@ class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
     }
   }
 
+  /// Campo de busca + linha de chips com os dias da semana.
+  Widget _construirFiltros() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: TextField(
+            controller: _buscaController,
+            decoration: InputDecoration(
+              hintText: 'Buscar por nome ou grupo muscular',
+              prefixIcon: const Icon(Icons.search),
+              // O "x" só aparece quando há texto digitado.
+              suffixIcon: _busca.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      tooltip: 'Limpar busca',
+                      onPressed: () {
+                        _buscaController.clear();
+                        setState(() => _busca = '');
+                      },
+                    ),
+            ),
+            // A cada letra, guarda o texto e redesenha. Como o Future não
+            // muda, o FutureBuilder só refiltra a lista que já está na memória.
+            onChanged: (texto) => setState(() => _busca = texto),
+          ),
+        ),
+        // Rolagem horizontal: os 8 chips não cabem lado a lado no celular.
+        SizedBox(
+          height: 56,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            children: [
+              _chipDia(null, 'Todos'),
+              for (var dia = 1; dia <= 7; dia++)
+                _chipDia(dia, Treino.diasDaSemana[dia].substring(0, 3)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _chipDia(int? dia, String rotulo) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: ChoiceChip(
+        label: Text(rotulo),
+        selected: _diaFiltro == dia,
+        onSelected: (_) => setState(() => _diaFiltro = dia),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -94,9 +165,9 @@ class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
             );
           }
 
-          // 3) Carregou, mas a lista está vazia
-          final treinos = snapshot.data ?? [];
-          if (treinos.isEmpty) {
+          // 3) Carregou, mas não há nenhum treino salvo
+          final todos = snapshot.data ?? [];
+          if (todos.isEmpty) {
             return const EstadoVazio(
               icone: Icons.fitness_center,
               titulo: 'Nenhum treino cadastrado',
@@ -104,20 +175,47 @@ class _ListaTreinosScreenState extends State<ListaTreinosScreen> {
             );
           }
 
-          // 4) Carregou com dados: mostra a lista
+          // 4) Há treinos: aplica busca e filtro (e a ordenação)
+          final treinos = filtrarTreinos(
+            todos,
+            busca: _busca,
+            diaSemana: _diaFiltro,
+          );
           final hoje = DateTime.now().weekday;
-          return ListView.builder(
-            // Espaço embaixo para o último card não ficar atrás do botão +.
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
-            itemCount: treinos.length,
-            itemBuilder: (context, indice) {
-              final treino = treinos[indice];
-              return TreinoCard(
-                treino: treino,
-                ehHoje: treino.diaSemana == hoje,
-                aoTocar: () => _abrirDetalhes(treino),
-              );
-            },
+
+          return Column(
+            children: [
+              _construirFiltros(),
+              Expanded(
+                child: treinos.isEmpty
+                    // 5) Há treinos, mas nenhum passou no filtro
+                    ? EstadoVazio(
+                        icone: Icons.search_off,
+                        titulo: 'Nenhum treino encontrado',
+                        mensagem: 'Tente outra busca ou outro dia da semana.',
+                        acao: _temFiltro
+                            ? OutlinedButton(
+                                onPressed: _limparFiltros,
+                                child: const Text('Limpar filtros'),
+                              )
+                            : null,
+                      )
+                    : ListView.builder(
+                        // Espaço embaixo para o último card não ficar
+                        // atrás do botão +.
+                        padding: const EdgeInsets.fromLTRB(8, 0, 8, 88),
+                        itemCount: treinos.length,
+                        itemBuilder: (context, indice) {
+                          final treino = treinos[indice];
+                          return TreinoCard(
+                            treino: treino,
+                            ehHoje: treino.diaSemana == hoje,
+                            aoTocar: () => _abrirDetalhes(treino),
+                          );
+                        },
+                      ),
+              ),
+            ],
           );
         },
       ),

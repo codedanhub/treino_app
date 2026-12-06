@@ -3,14 +3,22 @@ import 'package:material_ui/material_ui.dart';
 import '../models/exercicio.dart';
 import '../models/treino.dart';
 import '../services/treino_storage_service.dart';
+import '../widgets/campo_numerico.dart';
 import '../widgets/estado_vazio.dart';
 import '../widgets/exercicio_tile.dart';
+
+/// Nome com pelo menos 3 letras. Fica fora das classes porque o formulário
+/// do treino e o diálogo do exercício usam a mesma regra.
+String? validarNome(String? valor) {
+  final texto = (valor ?? '').trim();
+  if (texto.isEmpty) return 'Campo obrigatório';
+  if (texto.length < 3) return 'Use pelo menos 3 caracteres';
+  return null;
+}
 
 /// Formulário para criar um treino novo ou editar um existente.
 ///
 /// Se [treino] vier null, é um cadastro novo; se vier preenchido, é edição.
-/// Por enquanto a validação é só o básico (campos obrigatórios); a validação
-/// completa dos números entra na próxima etapa, usando o mesmo Form.
 class FormularioTreinoScreen extends StatefulWidget {
   final Treino? treino;
 
@@ -31,9 +39,16 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
   final _grupoController = TextEditingController();
   final _observacaoController = TextEditingController();
 
-  int _diaSemana = DateTime.now().weekday;
+  /// Começa null num treino novo: o usuário precisa escolher o dia,
+  /// e o validator do dropdown cobra isso.
+  int? _diaSemana;
   List<Exercicio> _exercicios = [];
   bool _salvando = false;
+
+  /// Antes da primeira tentativa de salvar, os erros não aparecem (para não
+  /// mostrar "campo obrigatório" em um formulário que acabou de abrir).
+  /// Depois dela, cada campo é revalidado enquanto o usuário digita.
+  AutovalidateMode _modoValidacao = AutovalidateMode.disabled;
 
   bool get _ehEdicao => widget.treino != null;
 
@@ -87,8 +102,12 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
   }
 
   Future<void> _salvar() async {
-    // validate() roda o validator de cada TextFormField e mostra os erros.
-    if (!_formKey.currentState!.validate()) return;
+    // validate() roda o validator de cada campo do Form (inclusive o da
+    // lista de exercícios) e mostra as mensagens. Se algum falhar, não salva.
+    if (!_formKey.currentState!.validate()) {
+      setState(() => _modoValidacao = AutovalidateMode.onUserInteraction);
+      return;
+    }
 
     setState(() => _salvando = true);
 
@@ -98,7 +117,8 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
     final treino = Treino(
       id: widget.treino?.id ?? TreinoStorageService.gerarId(),
       nome: _nomeController.text.trim(),
-      diaSemana: _diaSemana,
+      // O "!" é seguro aqui: o validator do dropdown já garantiu que não é null.
+      diaSemana: _diaSemana!,
       grupoMuscular: _grupoController.text.trim(),
       exercicios: _exercicios,
       observacao: observacao.isEmpty ? null : observacao,
@@ -123,10 +143,13 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(title: Text(_ehEdicao ? 'Editar treino' : 'Novo treino')),
       body: Form(
         key: _formKey,
+        autovalidateMode: _modoValidacao,
         // ListView para a tela rolar quando o teclado abre (evita overflow).
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -138,12 +161,13 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
                 hintText: 'Ex: Treino A',
               ),
               textCapitalization: TextCapitalization.sentences,
-              validator: _obrigatorio,
+              validator: validarNome,
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<int>(
               initialValue: _diaSemana,
               decoration: const InputDecoration(labelText: 'Dia da semana'),
+              hint: const Text('Escolha o dia'),
               items: [
                 for (var dia = 1; dia <= 7; dia++)
                   DropdownMenuItem(
@@ -151,9 +175,9 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
                     child: Text(Treino.diasDaSemana[dia]),
                   ),
               ],
-              onChanged: (valor) {
-                if (valor != null) setState(() => _diaSemana = valor);
-              },
+              onChanged: (valor) => setState(() => _diaSemana = valor),
+              validator: (valor) =>
+                  valor == null ? 'Escolha o dia da semana' : null,
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -174,33 +198,59 @@ class _FormularioTreinoScreenState extends State<FormularioTreinoScreen> {
               maxLines: 2,
             ),
             const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Exercícios (${_exercicios.length})',
-                    style: Theme.of(context).textTheme.titleMedium,
+            // A lista de exercícios não é um campo de texto, mas também
+            // precisa ser validada (pelo menos 1). O FormField faz ela
+            // participar do validate() do Form, como os outros campos.
+            FormField<List<Exercicio>>(
+              validator: (_) => _exercicios.isEmpty
+                  ? 'Adicione pelo menos 1 exercício'
+                  : null,
+              builder: (campo) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Exercícios (${_exercicios.length})',
+                          style: tema.textTheme.titleMedium,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          await _abrirDialogoExercicio();
+                          // Revalida para a mensagem sumir ao adicionar.
+                          if (campo.hasError) campo.validate();
+                        },
+                        icon: const Icon(Icons.add),
+                        label: const Text('Adicionar'),
+                      ),
+                    ],
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: () => _abrirDialogoExercicio(),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Adicionar'),
-                ),
-              ],
+                  if (campo.hasError)
+                    Text(
+                      campo.errorText!,
+                      // Mesmo tamanho e cor das mensagens dos outros campos.
+                      style: tema.textTheme.bodySmall?.copyWith(
+                        color: tema.colorScheme.error,
+                      ),
+                    ),
+                  if (_exercicios.isEmpty)
+                    const EstadoVazio(
+                      icone: Icons.list_alt,
+                      titulo: 'Nenhum exercício ainda',
+                    )
+                  else
+                    for (var i = 0; i < _exercicios.length; i++)
+                      ExercicioTile(
+                        exercicio: _exercicios[i],
+                        aoEditar: () => _abrirDialogoExercicio(indice: i),
+                        aoRemover: () =>
+                            setState(() => _exercicios.removeAt(i)),
+                      ),
+                ],
+              ),
             ),
-            if (_exercicios.isEmpty)
-              const EstadoVazio(
-                icone: Icons.list_alt,
-                titulo: 'Nenhum exercício ainda',
-              )
-            else
-              for (var i = 0; i < _exercicios.length; i++)
-                ExercicioTile(
-                  exercicio: _exercicios[i],
-                  aoEditar: () => _abrirDialogoExercicio(indice: i),
-                  aoRemover: () => setState(() => _exercicios.removeAt(i)),
-                ),
           ],
         ),
       ),
@@ -249,8 +299,16 @@ class _DialogoExercicioState extends State<_DialogoExercicio> {
     _nome = TextEditingController(text: e?.nome ?? '');
     _series = TextEditingController(text: e?.series.toString() ?? '3');
     _repeticoes = TextEditingController(text: e?.repeticoes.toString() ?? '10');
-    _carga = TextEditingController(text: e?.cargaKg?.toString() ?? '');
+    _carga = TextEditingController(text: _textoCarga(e?.cargaKg));
     _descanso = TextEditingController(text: e?.descansoSeg?.toString() ?? '');
+  }
+
+  /// Mostra "40" em vez de "40.0" ao editar uma carga inteira.
+  static String _textoCarga(double? carga) {
+    if (carga == null) return '';
+    return carga == carga.roundToDouble()
+        ? carga.toInt().toString()
+        : carga.toString();
   }
 
   @override
@@ -264,18 +322,18 @@ class _DialogoExercicioState extends State<_DialogoExercicio> {
   }
 
   void _confirmar() {
+    // Se algum campo estiver inválido, o diálogo continua aberto mostrando
+    // as mensagens, e nada é devolvido para o formulário.
     if (!_formKey.currentState!.validate()) return;
 
-    // Por enquanto, número inválido vira o valor padrão. A validação de
-    // verdade (com mensagens de erro) vem na próxima etapa.
+    // Depois do validate(), os números obrigatórios com certeza são válidos.
     final exercicio = Exercicio(
       id: widget.exercicio?.id ?? TreinoStorageService.gerarId(),
       nome: _nome.text.trim(),
-      series: int.tryParse(_series.text) ?? 3,
-      repeticoes: int.tryParse(_repeticoes.text) ?? 10,
-      // Aceita vírgula ou ponto: "42,5" e "42.5".
-      cargaKg: double.tryParse(_carga.text.replaceAll(',', '.')),
-      descansoSeg: int.tryParse(_descanso.text),
+      series: CampoNumerico.converter(_series.text)!.toInt(),
+      repeticoes: CampoNumerico.converter(_repeticoes.text)!.toInt(),
+      cargaKg: CampoNumerico.converter(_carga.text, decimal: true)?.toDouble(),
+      descansoSeg: CampoNumerico.converter(_descanso.text)?.toInt(),
     );
     Navigator.pop(context, exercicio);
   }
@@ -288,69 +346,69 @@ class _DialogoExercicioState extends State<_DialogoExercicio> {
       ),
       content: Form(
         key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         // Rola caso o teclado ocupe espaço demais em telas pequenas.
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            // Alinha pelo topo: se um campo mostrar erro e ficar mais alto,
+            // o vizinho da mesma linha não desce junto.
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               TextFormField(
                 controller: _nome,
                 decoration: const InputDecoration(labelText: 'Nome'),
                 textCapitalization: TextCapitalization.sentences,
                 autofocus: true,
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? 'Campo obrigatório'
-                    : null,
+                validator: validarNome,
               ),
               // Espaço entre as linhas para o rótulo flutuante não encostar
               // no campo de cima.
               const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: TextFormField(
+                    child: CampoNumerico(
                       controller: _series,
-                      decoration: const InputDecoration(labelText: 'Séries'),
-                      keyboardType: TextInputType.number,
+                      rotulo: 'Séries',
+                      minimo: 1,
+                      maximo: 10,
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: TextFormField(
+                    child: CampoNumerico(
                       controller: _repeticoes,
-                      decoration: const InputDecoration(
-                        labelText: 'Repetições',
-                      ),
-                      keyboardType: TextInputType.number,
+                      rotulo: 'Repetições',
+                      minimo: 1,
+                      maximo: 100,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: TextFormField(
+                    // Opcional: exercício sem peso (flexão) fica vazio.
+                    child: CampoNumerico(
                       controller: _carga,
-                      // Rótulo curto + sufixo, para caber em meia largura.
-                      decoration: const InputDecoration(
-                        labelText: 'Carga',
-                        suffixText: 'kg',
-                      ),
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
+                      rotulo: 'Carga',
+                      sufixo: 'kg',
+                      obrigatorio: false,
+                      decimal: true,
                     ),
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: TextFormField(
+                    child: CampoNumerico(
                       controller: _descanso,
-                      decoration: const InputDecoration(
-                        labelText: 'Descanso',
-                        suffixText: 's',
-                      ),
-                      keyboardType: TextInputType.number,
+                      rotulo: 'Descanso',
+                      sufixo: 's',
+                      obrigatorio: false,
+                      maximo: 600,
                     ),
                   ),
                 ],
