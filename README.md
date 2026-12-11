@@ -286,4 +286,4 @@ São 42 testes automatizados (`flutter test`), separados por assunto:
 
 ## Vídeo de apresentação
 
-**PENDENTE**: o link do vídeo será adicionado aqui.
+https://youtu.be/wPqHey9N-qs
