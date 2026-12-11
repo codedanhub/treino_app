@@ -38,13 +38,7 @@ Aplicativo Flutter para montar a rotina de treinos da academia, registrar os tre
 - marca os treinos que fez;
 - acompanha a constância com gráficos.
 
-## Integrantes
-
-Trabalho **individual**.
-
-| Nome   | GitHub                                         |
-| ------ | ---------------------------------------------- |
-| Daniel | [@codedanhub](https://github.com/codedanhub)   |
+## Integrante: Daniel Horst
 
 ## Funcionalidades
 
